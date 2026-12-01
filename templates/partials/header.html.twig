@@ -62,7 +62,9 @@
                             <span class="h6 d-none d-xl-inline-block text-start fw-semibold mb-0">
                                 {{ app.user ? app.user.userIdentifier : 'Admin' }}
                             </span>
-                            <span class="d-none d-xl-block fs-12 text-start text-muted">Administrateur</span>
+                            <span class="d-none d-xl-block fs-12 text-start text-muted">
+                                {{ is_granted('ROLE_ADMIN') ? 'Administrateur' : 'Bénévole' }}
+                            </span>
                         </span>
                     </button>
                     <div class="dropdown-menu dropdown-menu-end" aria-labelledby="accountNavbarDropdown">

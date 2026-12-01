@@ -1,0 +1,461 @@
+{% extends 'partials/layouts/master.html.twig' %}
+
+{% block page_title %}Scanner QR — Remise des dossards{% endblock %}
+{% block head_title %}Poste bénévole — Remise des dossards{% endblock %}
+{% block head_sub_title %}Distribution{% endblock %}
+
+{% block stylesheets %}
+<style>
+    .scanner-kpi-bar {
+        position: sticky;
+        top: 64px;
+        z-index: 20;
+    }
+    #qrReaderZone video {
+        border-radius: 0.5rem;
+        width: 100% !important;
+        max-height: 320px;
+        object-fit: cover;
+    }
+    .dossard-geant {
+        font-size: 3rem;
+        line-height: 1;
+        letter-spacing: 1px;
+    }
+</style>
+{% endblock %}
+
+{% block page_contents %}
+    {% for label, messages in app.flashes %}
+        {% for message in messages %}
+            <div class="alert alert-{{ label == 'error' ? 'danger' : label }} alert-dismissible fade show" role="alert">
+                {{ message }}
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Fermer"></button>
+            </div>
+        {% endfor %}
+    {% endfor %}
+
+    {# ===== BARRE COMPTEUR TEMPS RÉEL (STICKY MOBILE) ===== #}
+    <div class="card border-0 shadow-sm mb-3 scanner-kpi-bar bg-body">
+        <div class="card-body py-3 px-3">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <div>
+                    <div class="fs-12 text-muted">Événement en cours</div>
+                    <div class="fw-bold" id="scannerEventName">
+                        {{ evenement ? evenement.evenement : 'Aucun événement sélectionné (scan QR actif)' }}
+                    </div>
+                </div>
+                <div class="d-flex align-items-center gap-3">
+                    <div class="text-center">
+                        <div class="fs-11 text-muted text-uppercase">Distribués</div>
+                        <div class="fw-bold fs-20 text-success" id="kpiDistribues">
+                            {{ compteurs ? compteurs.dossards_distribues : '0' }}<small class="fs-13 text-muted fw-normal" id="kpiTotal"> / {{ compteurs ? compteurs.total_inscrits : '0' }}</small>
+                        </div>
+                    </div>
+                    <div class="text-center">
+                        <div class="fs-11 text-muted text-uppercase">Restants</div>
+                        <div class="fw-bold fs-20 text-primary" id="kpiRestants">{{ compteurs ? compteurs.dossards_restants : '0' }}</div>
+                    </div>
+                    <div class="text-center">
+                        <div class="fs-11 text-muted text-uppercase">Repas remis</div>
+                        <div class="fw-bold fs-20 text-warning" id="kpiRepasDistribues">{{ compteurs ? compteurs.repas_distribues : '0' }}</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-3">
+        {# ===== COLONNE CAMÉRA QR + RECHERCHE MANUELLE ===== #}
+        <div class="col-lg-5">
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-header d-flex align-items-center justify-content-between py-2">
+                    <h6 class="card-title mb-0">
+                        <i class="ri-qr-scan-2-line text-primary me-1"></i>Scanner le QR code
+                    </h6>
+                    <div class="d-flex gap-1">
+                        <button type="button" class="btn btn-sm btn-primary" id="btnStartCam">
+                            <i class="ri-camera-line me-1"></i>Caméra
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-danger d-none" id="btnStopCam">
+                            <i class="ri-stop-circle-line me-1"></i>Pause
+                        </button>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <div id="alerteHttps" class="alert alert-warning fs-12 d-none mb-2">
+                        <i class="ri-lock-line me-1"></i>La caméra sur mobile nécessite une connexion <strong>HTTPS</strong> (ou <code>localhost</code>). Utilisez la recherche manuelle ci-dessous en HTTP.
+                    </div>
+                    <div id="qrReaderZone" class="bg-light rounded text-center p-3 text-muted fs-13">
+                        Appuyez sur <strong>Caméra</strong> pour scanner le QR code du coureur.
+                    </div>
+                    <div id="qrCamError" class="text-danger fs-12 mt-2 d-none"></div>
+                </div>
+            </div>
+
+            {# Recherche manuelle de secours #}
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-header py-2">
+                    <h6 class="card-title mb-0">
+                        <i class="ri-search-line text-secondary me-1"></i>Recherche manuelle (dossard ou nom)
+                    </h6>
+                </div>
+                <div class="card-body">
+                    <div class="input-group mb-2">
+                        <input type="text" class="form-control form-control-lg" id="inputRechercheManuelle" placeholder="Ex. 124 ou DUPONT…" autocomplete="off">
+                        <button class="btn btn-outline-primary" type="button" id="btnRechercheManuelle">
+                            <i class="ri-search-line"></i>
+                        </button>
+                    </div>
+                    <div id="zoneResultatsRecherche" class="list-group list-group-flush"></div>
+
+                    {# Choix rapide d'événement pour la recherche manuelle si besoin #}
+                    <details class="mt-3">
+                        <summary class="fs-12 text-muted cursor-pointer">Changer d'événement pour la recherche manuelle</summary>
+                        <form method="post" action="{{ path('rc_retrait_scanner_evenement') }}" class="mt-2 d-flex gap-2">
+                            <input type="hidden" name="_token" value="{{ csrf_token('rc_scanner_event') }}">
+                            <select name="id_html" class="form-select form-select-sm" required>
+                                <option value="">Choisir une course…</option>
+                                {% for evt in evenements_selectionnables %}
+                                    <option value="{{ evt.id_html }}" {{ evenement and evenement.id_html == evt.id_html ? 'selected' : '' }}>
+                                        {{ evt.date_evenement }} — {{ evt.evenement }}
+                                    </option>
+                                {% endfor %}
+                            </select>
+                            <button type="submit" class="btn btn-sm btn-outline-secondary">OK</button>
+                        </form>
+                    </details>
+                </div>
+            </div>
+        </div>
+
+        {# ===== COLONNE FICHE COUREUR & VALIDATION ===== #}
+        <div class="col-lg-7">
+            <div id="zoneFicheCoureur">
+                <div class="card border-0 shadow-sm">
+                    <div class="card-body p-5 text-center text-muted">
+                        <i class="ri-qr-code-line fs-48 d-block mb-2 text-primary opacity-50"></i>
+                        <h5 class="fw-semibold mb-1">En attente de scan</h5>
+                        <p class="mb-0 fs-13">Scannez un QR code ou recherchez un participant pour vérifier son dossier, ses repas et valider la remise du dossard.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+{% endblock %}
+
+{% block vendor_scripts %}
+    <script type="module" src="{{ asset('assets/js/app.js') }}"></script>
+    <script src="{{ asset('assets/libs/html5-qrcode/html5-qrcode.min.js') }}"></script>
+{% endblock %}
+
+{% block page_scripts %}
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const zoneFiche = document.getElementById('zoneFicheCoureur');
+            const inputRecherche = document.getElementById('inputRechercheManuelle');
+            const btnRecherche = document.getElementById('btnRechercheManuelle');
+            const zoneResultats = document.getElementById('zoneResultatsRecherche');
+            const btnStartCam = document.getElementById('btnStartCam');
+            const btnStopCam = document.getElementById('btnStopCam');
+            const camError = document.getElementById('qrCamError');
+            const alerteHttps = document.getElementById('alerteHttps');
+
+            const ficheInitiale = {{ fiche_initiale|json_encode(15)|raw }};
+
+            if (!window.isSecureContext && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
+                alerteHttps.classList.remove('d-none');
+            }
+
+            const jouerBip = (ok = true) => {
+                try {
+                    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.value = ok ? 880 : 280;
+                    gain.gain.value = 0.08;
+                    osc.connect(gain);
+                    gain.connect(ctx.destination);
+                    osc.start();
+                    osc.stop(ctx.currentTime + (ok ? 0.12 : 0.25));
+                } catch (_) {}
+                if (navigator.vibrate) {
+                    navigator.vibrate(ok ? 80 : [100, 60, 100]);
+                }
+            };
+
+            const majCompteurs = (c, nomEvenement = null) => {
+                if (nomEvenement) {
+                    document.getElementById('scannerEventName').textContent = nomEvenement;
+                }
+                if (!c) return;
+                document.getElementById('kpiDistribues').innerHTML =
+                    `${c.dossards_distribues}<small class="fs-13 text-muted fw-normal"> / ${c.total_inscrits}</small>`;
+                document.getElementById('kpiRestants').textContent = c.dossards_restants;
+                document.getElementById('kpiRepasDistribues').textContent = c.repas_distribues;
+            };
+
+            const escapeHtml = (str) => {
+                return String(str ?? '')
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;');
+            };
+
+            const afficherFiche = (fiche, feedbackMessage = null, feedbackType = 'success') => {
+                if (!fiche) return;
+
+                let bandeauClasse = 'bg-success text-white';
+                let bandeauIcone = 'ri-checkbox-circle-line';
+                let bandeauTitre = 'Dossier COMPLET — Prêt pour remise';
+
+                if (fiche.est_retire) {
+                    bandeauClasse = 'bg-warning text-dark';
+                    bandeauIcone = 'ri-alert-line';
+                    bandeauTitre = `DÉJÀ DISTRIBUÉ le ${escapeHtml(fiche.retire_le)} par ${escapeHtml(fiche.retire_par)}`;
+                } else if (!fiche.dossier_complet) {
+                    bandeauClasse = 'bg-danger text-white';
+                    bandeauIcone = 'ri-error-warning-line';
+                    bandeauTitre = 'Dossier INCOMPLET — Vérification requise';
+                }
+
+                const alertFeedback = feedbackMessage
+                    ? `<div class="alert alert-${feedbackType} mb-3 fw-semibold"><i class="ri-information-line me-1"></i>${escapeHtml(feedbackMessage)}</div>`
+                    : '';
+
+                const blocRepas = fiche.repas_nb > 0
+                    ? `<div class="alert alert-warning d-flex align-items-center justify-content-between mb-3">
+                           <div>
+                               <i class="ri-restaurant-2-fill fs-22 me-2 align-middle"></i>
+                               <strong class="fs-16">${fiche.repas_nb} repas réservé${fiche.repas_nb > 1 ? 's' : ''}</strong>
+                               ${fiche.options_detail ? `<div class="fs-12 text-muted">${escapeHtml(fiche.options_detail)}</div>` : ''}
+                           </div>
+                           <span class="badge bg-warning text-dark fs-15 px-3 py-2">${fiche.repas_nb}</span>
+                       </div>`
+                    : `<div class="alert alert-light border d-flex align-items-center mb-3 text-muted">
+                           <i class="ri-restaurant-line me-2"></i>Aucun repas réservé
+                       </div>`;
+
+                const blocLitige = (!fiche.dossier_complet && !fiche.est_retire)
+                    ? `<div class="alert alert-danger mb-3">
+                           <div class="fw-bold mb-1"><i class="ri-file-warning-line me-1"></i>Motif : ${escapeHtml(fiche.dossier_motif || 'Pièce manquante')}</div>
+                           ${fiche.dossier_annotation ? `<div class="fs-12 mb-2">Annotation : ${escapeHtml(fiche.dossier_annotation)}</div>` : ''}
+                           <div class="form-check mt-2 pt-2 border-top border-danger-subtle">
+                               <input class="form-check-input" type="checkbox" id="checkRegulariserSurPlace">
+                               <label class="form-check-label fw-semibold" for="checkRegulariserSurPlace">
+                                   Justificatif papier présenté et vérifié sur place
+                               </label>
+                           </div>
+                           <input type="text" class="form-control form-control-sm mt-2" id="inputNoteRegularisation" placeholder="Note facultative (ex. PPS papier OK)">
+                       </div>`
+                    : '';
+
+                const boutonAction = fiche.est_retire
+                    ? `<button type="button" class="btn btn-lg btn-outline-secondary w-100" disabled>
+                           <i class="ri-lock-line me-1"></i>Dossard déjà remis (${escapeHtml(fiche.retire_le)})
+                       </button>`
+                    : `<button type="button" class="btn btn-lg ${fiche.dossier_complet ? 'btn-success' : 'btn-danger'} w-100 py-3 fw-bold fs-16" id="btnConfirmerRemise" data-id="${fiche.retrait_id}" data-incomplet="${fiche.dossier_complet ? '0' : '1'}">
+                           <i class="ri-check-double-line me-2"></i>Confirmer la remise du dossard #${escapeHtml(fiche.dossard)}
+                       </button>`;
+
+                zoneFiche.innerHTML = `
+                    <div class="card border-0 shadow-sm overflow-hidden">
+                        <div class="px-4 py-3 ${bandeauClasse} d-flex align-items-center justify-content-between">
+                            <div class="fw-bold fs-15">
+                                <i class="${bandeauIcone} me-2 fs-18 align-middle"></i>${bandeauTitre}
+                            </div>
+                            <span class="badge bg-dark bg-opacity-25">Scans : ${fiche.nb_scans}</span>
+                        </div>
+                        <div class="card-body p-4">
+                            ${alertFeedback}
+                            <div class="row align-items-center g-3 mb-4">
+                                <div class="col-auto">
+                                    <div class="px-4 py-3 rounded bg-primary-subtle text-primary text-center">
+                                        <div class="fs-11 text-uppercase fw-semibold">Dossard</div>
+                                        <div class="fw-bold dossard-geant font-monospace">#${escapeHtml(fiche.dossard)}</div>
+                                    </div>
+                                </div>
+                                <div class="col">
+                                    <h3 class="fw-bold mb-1">${escapeHtml(fiche.nom_complet)}</h3>
+                                    <div class="text-muted fs-14">
+                                        <strong>${escapeHtml(fiche.distance || 'Course non définie')}</strong>
+                                        ${fiche.categorie ? ` · <span class="badge bg-light text-dark border">${escapeHtml(fiche.categorie)}</span>` : ''}
+                                        ${fiche.club ? ` · ${escapeHtml(fiche.club)}` : ''}
+                                    </div>
+                                </div>
+                            </div>
+
+                            ${blocRepas}
+                            ${blocLitige}
+                            ${boutonAction}
+                        </div>
+                    </div>
+                `;
+
+                const btnConfirmer = document.getElementById('btnConfirmerRemise');
+                btnConfirmer?.addEventListener('click', async () => {
+                    const estIncomplet = btnConfirmer.dataset.incomplet === '1';
+                    const checkReg = document.getElementById('checkRegulariserSurPlace');
+                    const noteReg = document.getElementById('inputNoteRegularisation')?.value || null;
+
+                    if (estIncomplet && (!checkReg || !checkReg.checked)) {
+                        alert('Cochez d’abord "Justificatif papier présenté et vérifié sur place" avant de remettre un dossier incomplet.');
+                        return;
+                    }
+
+                    btnConfirmer.disabled = true;
+                    try {
+                        const url = '{{ path('rc_retrait_valider', {id: 999999}) }}'.replace('999999', btnConfirmer.dataset.id);
+                        const resp = await fetch(url, {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'X-CSRF-TOKEN': '{{ csrf_token('rc_retrait_valider') }}',
+                            },
+                            body: JSON.stringify({
+                                regulariserSurPlace: estIncomplet && Boolean(checkReg?.checked),
+                                noteRegularisation: noteReg,
+                            }),
+                        });
+                        const data = await resp.json();
+                        majCompteurs(data.compteurs);
+                        const typeMsg = data.statut === 'ok' ? 'success' : (data.statut === 'deja_retire' ? 'warning' : 'danger');
+                        jouerBip(data.statut === 'ok');
+                        afficherFiche(data.fiche, data.message, typeMsg);
+                    } catch (err) {
+                        btnConfirmer.disabled = false;
+                        alert('Erreur réseau lors de la validation : ' + err.message);
+                    }
+                });
+            };
+
+            const chargerParToken = async (tokenText) => {
+                try {
+                    const resp = await fetch('{{ path('rc_retrait_api_lookup') }}?token=' + encodeURIComponent(tokenText));
+                    const data = await resp.json();
+                    if (!resp.ok || !data.found) {
+                        jouerBip(false);
+                        zoneFiche.innerHTML = `<div class="alert alert-danger">${escapeHtml(data.message || 'QR code inconnu.')}</div>`;
+                        return;
+                    }
+                    jouerBip(!data.fiche.est_retire && data.fiche.dossier_complet);
+                    majCompteurs(data.compteurs, data.evenement?.evenement);
+                    afficherFiche(data.fiche);
+                } catch (err) {
+                    jouerBip(false);
+                    zoneFiche.innerHTML = `<div class="alert alert-danger">Erreur réseau : ${escapeHtml(err.message)}</div>`;
+                }
+            };
+
+            // Recherche manuelle
+            let searchTimer = null;
+            const executerRecherche = async () => {
+                const q = inputRecherche.value.trim();
+                if (q === '') {
+                    zoneResultats.innerHTML = '';
+                    return;
+                }
+                try {
+                    const resp = await fetch('{{ path('rc_retrait_api_lookup') }}?q=' + encodeURIComponent(q));
+                    const data = await resp.json();
+                    zoneResultats.innerHTML = '';
+
+                    if (!resp.ok) {
+                        zoneResultats.innerHTML = `<div class="text-danger fs-12 py-2">${escapeHtml(data.message || 'Erreur recherche')}</div>`;
+                        return;
+                    }
+                    if (!data.resultats || data.resultats.length === 0) {
+                        zoneResultats.innerHTML = `<div class="text-muted fs-12 py-2">Aucun coureur trouvé pour « ${escapeHtml(q)} ».</div>`;
+                        return;
+                    }
+
+                    data.resultats.forEach((f) => {
+                        const btn = document.createElement('button');
+                        btn.type = 'button';
+                        btn.className = 'list-group-item list-group-item-action d-flex justify-content-between align-items-center';
+                        btn.innerHTML = `
+                            <div>
+                                <span class="badge bg-light text-dark border font-monospace me-1">#${escapeHtml(f.dossard)}</span>
+                                <strong>${escapeHtml(f.nom_complet)}</strong>
+                                <div class="fs-11 text-muted">${escapeHtml(f.distance)}</div>
+                            </div>
+                            <span class="badge ${f.est_retire ? 'bg-warning text-dark' : (f.dossier_complet ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger')}">
+                                ${f.est_retire ? 'Remis' : (f.dossier_complet ? 'Complet' : 'Incomplet')}
+                            </span>
+                        `;
+                        btn.addEventListener('click', () => afficherFiche(f));
+                        zoneResultats.appendChild(btn);
+                    });
+
+                    // Si un seul dossard exact correspond, on l'affiche directement
+                    if (data.resultats.length === 1) {
+                        afficherFiche(data.resultats[0]);
+                    }
+                } catch (_) {}
+            };
+
+            inputRecherche?.addEventListener('input', () => {
+                clearTimeout(searchTimer);
+                searchTimer = setTimeout(executerRecherche, 250);
+            });
+            btnRecherche?.addEventListener('click', executerRecherche);
+
+            // Lecteur caméra html5-qrcode
+            let html5Qr = null;
+            let dernierScan = '';
+            let dernierScanTs = 0;
+
+            const arreterCamera = async () => {
+                if (html5Qr) {
+                    try { await html5Qr.stop(); } catch (_) {}
+                }
+                btnStopCam.classList.add('d-none');
+                btnStartCam.classList.remove('d-none');
+            };
+
+            btnStopCam?.addEventListener('click', arreterCamera);
+
+            btnStartCam?.addEventListener('click', async () => {
+                camError.classList.add('d-none');
+                if (typeof window.Html5Qrcode === 'undefined') {
+                    camError.textContent = 'Librairie de scan indisponible.';
+                    camError.classList.remove('d-none');
+                    return;
+                }
+
+                try {
+                    if (!html5Qr) {
+                        html5Qr = new window.Html5Qrcode('qrReaderZone');
+                    }
+                    btnStartCam.classList.add('d-none');
+                    btnStopCam.classList.remove('d-none');
+
+                    await html5Qr.start(
+                        { facingMode: 'environment' },
+                        { fps: 10, qrbox: { width: 220, height: 220 } },
+                        (decodedText) => {
+                            const now = Date.now();
+                            if (decodedText === dernierScan && (now - dernierScanTs) < 2500) {
+                                return;
+                            }
+                            dernierScan = decodedText;
+                            dernierScanTs = now;
+                            chargerParToken(decodedText);
+                        }
+                    );
+                } catch (err) {
+                    btnStartCam.classList.remove('d-none');
+                    btnStopCam.classList.add('d-none');
+                    camError.textContent = 'Impossible de démarrer la caméra : ' + (err?.message || err);
+                    camError.classList.remove('d-none');
+                }
+            });
+
+            if (ficheInitiale) {
+                afficherFiche(ficheInitiale);
+            }
+        });
+    </script>
+{% endblock %}

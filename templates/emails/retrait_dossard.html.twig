@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Retrait de dossard — {{ evenement.evenement }}</title>
+</head>
+<body style="margin:0; padding:0; background:#f4f6f9; font-family:Arial,Helvetica,sans-serif; color:#212529;">
+<table width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f4f6f9;">
+    <tr>
+        <td align="center" style="padding:20px 10px;">
+            <table width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%; max-width:600px; background:#ffffff; border-radius:10px; overflow:hidden; border:1px solid #e5e9f0;">
+                {# En-tête RunChrono #}
+                <tr>
+                    <td align="center" style="background:#0d3b66; padding:22px 24px; color:#ffffff;">
+                        <div style="font-size:22px; font-weight:bold; letter-spacing:0.5px;">RunChrono</div>
+                        <div style="font-size:13px; color:#cfe2ff; margin-top:4px;">Bon de retrait de dossard</div>
+                    </td>
+                </tr>
+
+                <tr>
+                    <td style="padding:28px 24px; font-size:15px; line-height:1.55;">
+                        {% if est_test %}
+                            <div style="background:#fff3cd; border-left:4px solid #ffc107; padding:10px 14px; margin-bottom:18px; font-size:13px; color:#664d03;">
+                                <strong>E-mail de test</strong> — Aperçu envoyé avant la diffusion aux participants.
+                            </div>
+                        {% endif %}
+
+                        <p style="margin:0 0 12px 0;">Bonjour <strong>{{ fiche.nom_complet }}</strong>,</p>
+                        <p style="margin:0 0 18px 0;">
+                            Vous êtes inscrit(e) à l'épreuve <strong>{{ evenement.evenement }}</strong>
+                            {% if evenement.lib_date_evenement or evenement.date_evenement %}
+                                ({{ evenement.lib_date_evenement ?: evenement.date_evenement }})
+                            {% endif %}.
+                            Présentez ce QR code aux bénévoles lors du retrait de votre dossard.
+                        </p>
+
+                        {# Bloc QR Code central #}
+                        <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; margin-bottom:20px;">
+                            <tr>
+                                <td align="center" style="padding:20px;">
+                                    <img src="{{ qr_cid is defined ? qr_cid : qr_data_uri }}"
+                                         alt="QR Code retrait dossard #{{ fiche.dossard }}"
+                                         width="220"
+                                         height="220"
+                                         style="display:block; border:0; background:#ffffff; padding:8px; border-radius:6px;">
+                                    <div style="margin-top:12px; font-size:13px; color:#64748b;">
+                                        Dossard attribué
+                                    </div>
+                                    <div style="font-size:32px; font-weight:bold; color:#0d3b66; letter-spacing:1px;">
+                                        #{{ fiche.dossard }}
+                                    </div>
+                                    {% if fiche.distance %}
+                                        <div style="font-size:14px; font-weight:bold; color:#334155; margin-top:2px;">
+                                            {{ fiche.distance }}
+                                        </div>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                        </table>
+
+                        {# Récapitulatif Dossier & Repas #}
+                        <table width="100%" cellpadding="10" cellspacing="0" border="0" style="border-collapse:collapse; font-size:14px; margin-bottom:20px;">
+                            <tr style="background:#f8fafc;">
+                                <td width="45%" style="border-bottom:1px solid #e2e8f0;"><strong>Participant</strong></td>
+                                <td style="border-bottom:1px solid #e2e8f0;">{{ fiche.nom_complet }}</td>
+                            </tr>
+                            <tr>
+                                <td style="border-bottom:1px solid #e2e8f0;"><strong>Numéro de dossard</strong></td>
+                                <td style="border-bottom:1px solid #e2e8f0;"><strong>#{{ fiche.dossard }}</strong></td>
+                            </tr>
+                            <tr style="background:#f8fafc;">
+                                <td style="border-bottom:1px solid #e2e8f0;"><strong>Statut du dossier</strong></td>
+                                <td style="border-bottom:1px solid #e2e8f0;">
+                                    {% if fiche.dossier_complet %}
+                                        <span style="display:inline-block; background:#d1e7dd; color:#0f5132; padding:3px 10px; border-radius:4px; font-weight:bold;">
+                                            Complet
+                                        </span>
+                                    {% else %}
+                                        <span style="display:inline-block; background:#f8d7da; color:#842029; padding:3px 10px; border-radius:4px; font-weight:bold;">
+                                            Incomplet
+                                        </span>
+                                        {% if fiche.dossier_motif %}
+                                            <div style="font-size:12px; color:#842029; margin-top:4px;">
+                                                {{ fiche.dossier_motif }}
+                                            </div>
+                                        {% endif %}
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            <tr>
+                                <td style="border-bottom:1px solid #e2e8f0;"><strong>Repas réservés</strong></td>
+                                <td style="border-bottom:1px solid #e2e8f0;">
+                                    <strong>{{ fiche.repas_nb }}</strong>
+                                    {% if fiche.options_detail %}
+                                        <span style="color:#64748b; font-size:12px;">({{ fiche.options_detail }})</span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                        </table>
+
+                        {% if not fiche.dossier_complet %}
+                            <div style="background:#f8d7da; border-left:4px solid #dc3545; padding:12px 14px; margin-bottom:20px; font-size:13px; color:#842029;">
+                                <strong>Action requise avant le retrait :</strong> votre dossier est actuellement marqué <strong>incomplet</strong>.
+                                Merci de vous présenter le jour de la course avec votre justificatif manquant (PPS valide, licence FFA ou autorisation parentale pour les mineurs).
+                            </div>
+                        {% endif %}
+
+                        <p style="margin:0; font-size:12px; color:#64748b;">
+                            Message automatique — merci de ne pas répondre à cet e-mail.
+                        </p>
+                    </td>
+                </tr>
+
+                {% if url_affiche %}
+                    <tr>
+                        <td align="center" style="padding:0;">
+                            <img src="{{ url_affiche }}" alt="Affiche {{ evenement.evenement }}" style="display:block; width:100%; max-width:600px; height:auto; border:0;">
+                        </td>
+                    </tr>
+                {% endif %}
+            </table>
+        </td>
+    </tr>
+</table>
+</body>
+</html>
