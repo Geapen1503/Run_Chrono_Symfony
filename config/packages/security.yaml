@@ -2,15 +2,22 @@ security:
     password_hashers:
         Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface: 'auto'
 
+    role_hierarchy:
+        ROLE_ADMIN: [ROLE_BENEVOLE]
+
     providers:
-        # Admin temporaire en mémoire jusqu'à l'entité Doctrine User.
-        # Email : admin@runchrono.local — Mot de passe : RunChrono!2026
+        # Comptes temporaires en mémoire jusqu'à l'entité Doctrine User.
+        # Admin    : admin@runchrono.local    — Mot de passe : RunChrono!2026
+        # Bénévole : benevole@runchrono.local — Mot de passe : Benevole!2026
         app_users:
             memory:
                 users:
                     admin@runchrono.local:
                         password: '$2y$12$/AXDR.t0K5A.mqrZM5QNmu99/l8OFJ4t3MiMbhwrDKb.6W6gt77fe'
                         roles: ['ROLE_ADMIN']
+                    benevole@runchrono.local:
+                        password: '$2y$13$o7weN8AwDYa5q5Igqy/K8ue6AWMWf8920ih7UVpf28AxOmGKh69SG'
+                        roles: ['ROLE_BENEVOLE']
 
     firewalls:
         dev:
@@ -38,6 +45,12 @@ security:
     access_control:
         - { path: ^/login, roles: PUBLIC_ACCESS }
         - { path: ^/$, roles: PUBLIC_ACCESS }
+        # Poste mobile bénévole (scan QR et remise des dossards)
+        - { path: ^/rc/retrait/scanner, roles: ROLE_BENEVOLE }
+        - { path: ^/rc/retrait/scan, roles: ROLE_BENEVOLE }
+        - { path: ^/rc/retrait/api, roles: ROLE_BENEVOLE }
+        - { path: ^/rc/retrait/\d+/valider, roles: ROLE_BENEVOLE }
+        - { path: ^/rc/?$, roles: ROLE_BENEVOLE }
         # Console admin live protégée
         - { path: ^/rc, roles: ROLE_ADMIN }
 

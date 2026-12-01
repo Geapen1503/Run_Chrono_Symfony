@@ -1,0 +1,56 @@
+{% extends 'partials/layouts/master.html.twig' %}
+
+{% block page_title %}Aperçu e-mail QR code{% endblock %}
+{% block head_title %}Aperçu du bon de retrait{% endblock %}
+{% block head_sub_title %}Distribution dossards{% endblock %}
+
+{% block page_contents %}
+    <div class="row g-4">
+        <div class="col-xl-4">
+            <div class="card border-0 shadow-sm">
+                <div class="card-header">
+                    <h5 class="card-title mb-0">Informations techniques</h5>
+                </div>
+                <div class="card-body fs-13">
+                    <p class="mb-2"><strong>Participant :</strong> {{ fiche.nom_complet }}</p>
+                    <p class="mb-2"><strong>Dossard :</strong> #{{ fiche.dossard }}</p>
+                    <p class="mb-2"><strong>Dossier :</strong> {{ fiche.dossier_statut_label }}</p>
+                    <p class="mb-2"><strong>Repas :</strong> {{ fiche.repas_nb }}</p>
+                    <p class="mb-3">
+                        <strong>URL encodée dans le QR :</strong><br>
+                        <code class="text-break">{{ url_scan }}</code>
+                    </p>
+                    <div class="d-grid gap-2">
+                        <a href="{{ path('rc_retrait_scan_token', {token: fiche.qr_token}) }}" class="btn btn-success">
+                            <i class="ri-qr-scan-2-line me-1"></i>Simuler le scan bénévole
+                        </a>
+                        <a href="{{ path('rc_retrait_index') }}" class="btn btn-outline-secondary">
+                            <i class="ri-arrow-left-line me-1"></i>Retour à la préparation
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-xl-8">
+            <div class="card border-0 shadow-sm">
+                <div class="card-header">
+                    <h5 class="card-title mb-0">Rendu exact de l'e-mail envoyé au participant</h5>
+                </div>
+                <div class="card-body p-0 bg-light">
+                    {% include 'emails/retrait_dossard.html.twig' with {
+                        evenement: evenement,
+                        fiche: fiche,
+                        qr_data_uri: qr_data_uri,
+                        url_affiche: url_affiche,
+                        est_test: false
+                    } only %}
+                </div>
+            </div>
+        </div>
+    </div>
+{% endblock %}
+
+{% block vendor_scripts %}
+    <script type="module" src="{{ asset('assets/js/app.js') }}"></script>
+{% endblock %}

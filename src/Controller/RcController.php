@@ -16,17 +16,22 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
  * Console admin live sous /rc/ (équivalent dag/menu/index.html + admin_dag.php).
  */
 #[Route('/rc')]
-#[IsGranted('ROLE_ADMIN')]
 class RcController extends AbstractController
 {
     #[Route('', name: 'rc_home', methods: ['GET'])]
+    #[IsGranted('ROLE_BENEVOLE')]
     public function home(): Response
     {
+        if (!$this->isGranted('ROLE_ADMIN')) {
+            return $this->redirectToRoute('rc_retrait_scanner');
+        }
+
         // Contenu par défaut = recherche coureur (legacy info_coureur.php).
         return $this->redirectToRoute('rc_participants_recherche');
     }
 
     #[Route('/evenement-actif', name: 'rc_evenement_actif_definir', methods: ['POST'])]
+    #[IsGranted('ROLE_ADMIN')]
     public function definirEvenementActif(
         Request $request,
         EvenementActifService $evenementActifService,

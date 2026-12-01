@@ -1,0 +1,12 @@
+endroid_qr_code:
+    # Désactivation de la route publique non authentifiée ; génération encadrée via QrCodeRetraitService
+    route_enabled: false
+    builders:
+        retrait:
+            writer: Endroid\QrCode\Writer\PngWriter
+            size: 280
+            margin: 10
+            encoding: 'UTF-8'
+            error_correction_level: 'medium'
+            round_block_size_mode: 'margin'
+            validate_result: false

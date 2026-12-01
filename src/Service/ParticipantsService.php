@@ -188,7 +188,7 @@ class ParticipantsService
      *
      * @param list<string> $colonnes
      */
-    private function possedeColonnesPps(array $colonnes): bool
+    public function possedeColonnesPps(array $colonnes): bool
     {
         foreach (['pps', 'att_mineur', 'anotations', 'email', 'phone'] as $requise) {
             if (!in_array($requise, $colonnes, true)) {
@@ -197,6 +197,37 @@ class ParticipantsService
         }
 
         return true;
+    }
+
+    /**
+     * Évalue le statut complet / incomplet d'un dossier coureur à partir d'une ligne run_*.
+     *
+     * @param array<string, mixed> $ligne
+     * @return array{has_pps_schema: bool, complet: bool, est_en_litige: bool, motif: ?string, annotation: ?string, type: ?string}
+     */
+    public function evaluerStatutDossier(array $ligne, bool $hasPpsSchema): array
+    {
+        if (!$hasPpsSchema) {
+            return [
+                'has_pps_schema' => false,
+                'complet' => true,
+                'est_en_litige' => false,
+                'motif' => null,
+                'annotation' => null,
+                'type' => null,
+            ];
+        }
+
+        $litige = $this->evaluerLitige($ligne);
+
+        return [
+            'has_pps_schema' => true,
+            'complet' => !$litige['est_en_litige'],
+            'est_en_litige' => $litige['est_en_litige'],
+            'motif' => $litige['motif'],
+            'annotation' => $litige['annotation'],
+            'type' => $litige['type'],
+        ];
     }
 
     /**

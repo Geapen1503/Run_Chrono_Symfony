@@ -1,0 +1,593 @@
+{% extends 'partials/layouts/master.html.twig' %}
+
+{% block page_title %}Distribution des dossards & QR codes{% endblock %}
+{% block head_title %}Distribution des dossards & QR codes{% endblock %}
+{% block head_sub_title %}Participants{% endblock %}
+
+{% block page_contents %}
+    {% for label, messages in app.flashes %}
+        {% for message in messages %}
+            <div class="alert alert-{{ label == 'error' ? 'danger' : label }} alert-dismissible fade show" role="alert">
+                {{ message }}
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Fermer"></button>
+            </div>
+        {% endfor %}
+    {% endfor %}
+
+    {% if evenement is null %}
+        <div class="row">
+            <div class="col-xl-8 col-lg-10">
+                <div class="card border-0 shadow-sm">
+                    <div class="card-body p-5 text-center">
+                        <div class="avatar-lg bg-warning-subtle text-warning rounded-circle mx-auto mb-3 d-flex align-items-center justify-content-center">
+                            <i class="ri-calendar-close-line fs-32"></i>
+                        </div>
+                        <h5 class="fw-bold mb-2">Il n'y a pas d'événement actuellement.</h5>
+                        <p class="text-muted mb-4">
+                            Sélectionnez un événement actif pour préparer les QR codes, gérer les options repas et envoyer les convocations.
+                        </p>
+                        <div class="d-flex flex-wrap justify-content-center gap-2">
+                            <a href="{{ path('rc_participants_evenement_actif') }}" class="btn btn-primary">
+                                <i class="ri-broadcast-line me-1"></i>Choisir un événement actif
+                            </a>
+                            <a href="{{ path('rc_retrait_scanner') }}" class="btn btn-outline-success">
+                                <i class="ri-qr-scan-2-line me-1"></i>Ouvrir le scanner bénévole
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    {% else %}
+        {# ===== EN-TÊTE ÉVÉNEMENT & ACTIONS RAPIDES ===== #}
+        <div class="row mb-4">
+            <div class="col-12">
+                <div class="card border-0 shadow-sm">
+                    <div class="card-body p-4 d-flex flex-wrap align-items-start justify-content-between gap-3">
+                        <div>
+                            <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                                <span class="badge bg-success-subtle text-success fs-12 px-3 py-2">
+                                    <i class="ri-broadcast-line me-1"></i>Événement actif
+                                </span>
+                                <span class="badge bg-primary-subtle text-primary fs-12 px-2 py-2 font-monospace">
+                                    <i class="ri-database-2-line me-1"></i>{{ evenement.table_run }}
+                                </span>
+                                {% if donnees and not donnees.has_pps_schema %}
+                                    <span class="badge bg-warning-subtle text-warning fs-12 px-2 py-2">
+                                        <i class="ri-information-line me-1"></i>Table sans colonnes PPS/e-mail
+                                    </span>
+                                {% endif %}
+                            </div>
+                            <h4 class="fw-bold mb-1">{{ evenement.evenement }}</h4>
+                            <p class="text-muted mb-0 fs-13">
+                                <i class="ri-calendar-line me-1"></i>{{ evenement.lib_date_evenement ?: evenement.date_evenement }}
+                                <span class="mx-2">•</span>
+                                <code>{{ evenement.id_html }}</code>
+                            </p>
+                        </div>
+
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                            <form method="post" action="{{ path('rc_retrait_sync') }}" class="d-inline">
+                                <input type="hidden" name="_token" value="{{ csrf_token('rc_retrait_sync') }}">
+                                <button type="submit" class="btn btn-outline-primary">
+                                    <i class="ri-refresh-line me-1"></i>Synchroniser les inscrits
+                                </button>
+                            </form>
+                            <a href="{{ path('rc_retrait_import_csv') }}" class="btn btn-outline-secondary">
+                                <i class="ri-file-excel-2-line me-1"></i>Importer CSV (repas / PPS)
+                            </a>
+                            <a href="{{ path('rc_retrait_scanner') }}" class="btn btn-success">
+                                <i class="ri-qr-scan-2-line me-1"></i>Poste scan bénévole
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        {% if not donnees.table_run_existe %}
+            <div class="alert alert-warning" role="alert">
+                <i class="ri-error-warning-line me-1"></i>
+                La table des inscriptions <code>{{ evenement.table_run }}</code> n'existe pas encore en base de données.
+            </div>
+        {% else %}
+            {% set c = donnees.compteurs %}
+            {% set pctDistribues = c.total_inscrits > 0 ? ((c.dossards_distribues / c.total_inscrits) * 100)|round : 0 %}
+
+            {# ===== KPI SYNTHÈSE ===== #}
+            <div class="row g-3 mb-4">
+                <div class="col-xl-3 col-md-6">
+                    <div class="card border-0 shadow-sm h-100">
+                        <div class="card-body">
+                            <div class="d-flex align-items-center justify-content-between mb-2">
+                                <span class="text-muted fs-13 fw-medium">Dossards distribués</span>
+                                <span class="avatar-sm rounded-circle bg-success-subtle text-success d-flex align-items-center justify-content-center">
+                                    <i class="ri-checkbox-circle-line fs-18"></i>
+                                </span>
+                            </div>
+                            <h3 class="fw-bold mb-2">{{ c.dossards_distribues }} <small class="fs-15 text-muted fw-normal">/ {{ c.total_inscrits }}</small></h3>
+                            <div class="progress progress-sm mb-2">
+                                <div class="progress-bar bg-success" role="progressbar" style="width: {{ pctDistribues }}%" aria-valuenow="{{ pctDistribues }}" aria-valuemin="0" aria-valuemax="100"></div>
+                            </div>
+                            <div class="fs-12 text-muted">{{ c.dossards_restants }} restant(s) à remettre ({{ pctDistribues }} %)</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-xl-3 col-md-6">
+                    <div class="card border-0 shadow-sm h-100">
+                        <div class="card-body">
+                            <div class="d-flex align-items-center justify-content-between mb-2">
+                                <span class="text-muted fs-13 fw-medium">Statut des dossiers</span>
+                                <span class="avatar-sm rounded-circle bg-primary-subtle text-primary d-flex align-items-center justify-content-center">
+                                    <i class="ri-shield-check-line fs-18"></i>
+                                </span>
+                            </div>
+                            <h3 class="fw-bold mb-1">{{ c.dossiers_complets }} <small class="fs-14 text-success fw-medium">complets</small></h3>
+                            <div class="fs-12 mt-2">
+                                {% if c.dossiers_incomplets > 0 %}
+                                    <span class="badge bg-danger-subtle text-danger">
+                                        <i class="ri-error-warning-line me-1"></i>{{ c.dossiers_incomplets }} dossier(s) incomplet(s)
+                                    </span>
+                                {% else %}
+                                    <span class="badge bg-success-subtle text-success">Aucun dossier en litige</span>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-xl-3 col-md-6">
+                    <div class="card border-0 shadow-sm h-100">
+                        <div class="card-body">
+                            <div class="d-flex align-items-center justify-content-between mb-2">
+                                <span class="text-muted fs-13 fw-medium">Repas réservés</span>
+                                <span class="avatar-sm rounded-circle bg-warning-subtle text-warning d-flex align-items-center justify-content-center">
+                                    <i class="ri-restaurant-2-line fs-18"></i>
+                                </span>
+                            </div>
+                            <h3 class="fw-bold mb-1">{{ c.repas_reserves }}</h3>
+                            <div class="fs-12 text-muted mt-2">
+                                {{ c.repas_distribues }} repas déjà remis au retrait
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-xl-3 col-md-6">
+                    <div class="card border-0 shadow-sm h-100">
+                        <div class="card-body">
+                            <div class="d-flex align-items-center justify-content-between mb-2">
+                                <span class="text-muted fs-13 fw-medium">E-mails QR envoyés</span>
+                                <span class="avatar-sm rounded-circle bg-info-subtle text-info d-flex align-items-center justify-content-center">
+                                    <i class="ri-mail-send-line fs-18"></i>
+                                </span>
+                            </div>
+                            <h3 class="fw-bold mb-1">{{ c.mails_envoyes }} <small class="fs-15 text-muted fw-normal">/ {{ c.avec_email }}</small></h3>
+                            <div class="fs-12 text-muted mt-2">
+                                {{ c.total_inscrits - c.avec_email }} inscrit(s) sans e-mail valide
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            {# ===== CAMPAGNE E-MAILS & APERÇU ===== #}
+            <div class="row g-4 mb-4">
+                <div class="col-xl-5">
+                    <div class="card border-0 shadow-sm h-100">
+                        <div class="card-header">
+                            <h5 class="card-title mb-0">
+                                <i class="ri-mail-check-line text-primary me-1"></i>1. Aperçu & Test avant envoi
+                            </h5>
+                        </div>
+                        <div class="card-body">
+                            <p class="text-muted fs-13 mb-3">
+                                Vérifiez le rendu du bon de retrait (QR code, n° dossard, statut complet/incomplet, repas) et envoyez un test vers votre boîte mail.
+                            </p>
+                            <div class="mb-3">
+                                <a href="{{ path('rc_retrait_mail_apercu') }}" class="btn btn-outline-primary w-100">
+                                    <i class="ri-eye-line me-1"></i>Afficher l'aperçu du mail + QR code
+                                </a>
+                            </div>
+                            <form method="post" action="{{ path('rc_retrait_mail_test') }}" class="input-group">
+                                <input type="hidden" name="_token" value="{{ csrf_token('rc_retrait_mail') }}">
+                                <input type="email" name="adresse_test" class="form-control" placeholder="Adresse mail de test…" required>
+                                <button type="submit" class="btn btn-primary">
+                                    <i class="ri-send-plane-line me-1"></i>Tester
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-xl-7">
+                    <div class="card border-0 shadow-sm h-100">
+                        <div class="card-header d-flex align-items-center justify-content-between">
+                            <h5 class="card-title mb-0">
+                                <i class="ri-mail-send-line text-success me-1"></i>2. Diffusion aux inscrits (par lots)
+                            </h5>
+                            <span class="badge bg-light text-dark border">Synchrone · Lots de 20</span>
+                        </div>
+                        <div class="card-body">
+                            <div class="row g-3 mb-3">
+                                <div class="col-md-4">
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" id="optNonEnvoyes" checked>
+                                        <label class="form-check-label fs-13" for="optNonEnvoyes">Uniquement non envoyés</label>
+                                    </div>
+                                </div>
+                                <div class="col-md-4">
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" id="optUniquementComplets">
+                                        <label class="form-check-label fs-13" for="optUniquementComplets">Uniquement complets</label>
+                                    </div>
+                                </div>
+                                <div class="col-md-4">
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" id="optSimulation" checked>
+                                        <label class="form-check-label fs-13 fw-semibold text-primary" for="optSimulation">Mode simulation</label>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="d-flex flex-wrap gap-2 mb-3">
+                                <button type="button" class="btn btn-success" id="btnLancerCampagneMail">
+                                    <i class="ri-play-fill me-1"></i>Lancer l'envoi
+                                </button>
+                                <button type="button" class="btn btn-outline-danger d-none" id="btnStopCampagneMail">
+                                    <i class="ri-stop-fill me-1"></i>Arrêter
+                                </button>
+                            </div>
+
+                            <div id="zoneProgressMail" class="d-none">
+                                <div class="progress mb-2" style="height: 18px;">
+                                    <div class="progress-bar progress-bar-striped progress-bar-animated bg-success" id="barreProgressMail" style="width: 0%;">0 %</div>
+                                </div>
+                                <div class="fs-12 text-muted mb-2" id="resumeProgressMail"></div>
+                                <div class="border rounded bg-light p-2 fs-12 font-monospace" id="journalProgressMail" style="max-height: 130px; overflow-y: auto;"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            {# ===== TABLEAU DES PARTICIPANTS ===== #}
+            <div class="card border-0 shadow-sm">
+                <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-3">
+                    <h5 class="card-title mb-0">
+                        <i class="ri-list-check-2 text-primary me-1"></i>Participants ({{ donnees.participants|length }})
+                    </h5>
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <input type="search" id="filtreTexteRetrait" class="form-control form-control-sm" placeholder="Rechercher dossard, nom, club…" style="width: 220px;">
+                        <select id="filtreStatutRetrait" class="form-select form-select-sm" style="width: 190px;">
+                            <option value="all">Tous les participants</option>
+                            <option value="en_attente">En attente de retrait</option>
+                            <option value="retire">Déjà distribués</option>
+                            <option value="incomplet">Dossiers incomplets</option>
+                            <option value="avec_repas">Avec repas réservés</option>
+                            <option value="sans_mail">Sans e-mail valide</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0" id="tablePreparationRetrait">
+                        <thead class="table-light">
+                            <tr class="fs-12 text-uppercase text-muted">
+                                <th class="text-center" style="width: 90px;">Dossard</th>
+                                <th>Participant</th>
+                                <th>Course</th>
+                                <th>Dossier</th>
+                                <th class="text-center">Repas / Options</th>
+                                <th>E-mail & Envoi</th>
+                                <th>Retrait</th>
+                                <th class="text-end">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for p in donnees.participants %}
+                                <tr data-search="{{ (p.dossard ~ ' ' ~ p.nom_complet ~ ' ' ~ p.club ~ ' ' ~ p.distance ~ ' ' ~ (p.email_effectif ?: ''))|lower }}"
+                                    data-retire="{{ p.est_retire ? '1' : '0' }}"
+                                    data-complet="{{ p.dossier_complet ? '1' : '0' }}"
+                                    data-repas="{{ p.repas_nb > 0 ? '1' : '0' }}"
+                                    data-email="{{ p.email_effectif ? '1' : '0' }}">
+                                    <td class="text-center">
+                                        <span class="badge bg-light text-dark border font-monospace fs-13">#{{ p.dossard }}</span>
+                                    </td>
+                                    <td>
+                                        <div class="fw-semibold">{{ p.nom_complet }}</div>
+                                        <div class="fs-12 text-muted">{{ p.club ?: 'Individuel' }}{% if p.categorie %} · {{ p.categorie }}{% endif %}</div>
+                                    </td>
+                                    <td class="fs-13">{{ p.distance ?: '—' }}</td>
+                                    <td>
+                                        {% if not p.has_pps_schema %}
+                                            <span class="badge bg-secondary-subtle text-secondary">Non vérifié</span>
+                                        {% elseif p.dossier_complet %}
+                                            <span class="badge bg-success-subtle text-success">
+                                                <i class="ri-checkbox-circle-line me-1"></i>{{ p.est_regularise ? 'Régularisé' : 'Complet' }}
+                                            </span>
+                                        {% else %}
+                                            <span class="badge bg-danger-subtle text-danger" title="{{ p.dossier_motif }}">
+                                                <i class="ri-close-circle-line me-1"></i>Incomplet
+                                            </span>
+                                            {% if p.dossier_motif %}
+                                                <div class="fs-11 text-danger mt-1">{{ p.dossier_motif }}</div>
+                                            {% endif %}
+                                        {% endif %}
+                                    </td>
+                                    <td class="text-center">
+                                        {% if p.repas_nb > 0 %}
+                                            <span class="badge bg-warning-subtle text-warning fs-12">
+                                                <i class="ri-restaurant-line me-1"></i>{{ p.repas_nb }} repas
+                                            </span>
+                                        {% else %}
+                                            <span class="text-muted fs-12">0</span>
+                                        {% endif %}
+                                        {% if p.options_detail %}
+                                            <div class="fs-11 text-muted mt-1">{{ p.options_detail }}</div>
+                                        {% endif %}
+                                    </td>
+                                    <td class="fs-12">
+                                        {% if p.email_effectif %}
+                                            <div class="text-truncate" style="max-width: 190px;" title="{{ p.email_effectif }}">{{ p.email_effectif }}</div>
+                                            {% if p.mail_envoye_le %}
+                                                <span class="badge bg-info-subtle text-info mt-1">Envoyé le {{ p.mail_envoye_le }}</span>
+                                            {% else %}
+                                                <span class="text-muted">Non envoyé</span>
+                                            {% endif %}
+                                        {% else %}
+                                            <span class="badge bg-light text-muted border">Aucun e-mail</span>
+                                        {% endif %}
+                                    </td>
+                                    <td class="fs-12">
+                                        {% if p.est_retire %}
+                                            <span class="badge bg-success text-white">Remis</span>
+                                            <div class="text-muted mt-1">{{ p.retire_le }}<br>par {{ p.retire_par }}</div>
+                                        {% else %}
+                                            <span class="badge bg-light text-muted border">En attente</span>
+                                        {% endif %}
+                                    </td>
+                                    <td class="text-end">
+                                        <div class="d-inline-flex flex-wrap gap-1 justify-content-end">
+                                            {% if p.retrait_id %}
+                                                <button type="button"
+                                                        class="btn btn-sm btn-outline-secondary js-edit-options"
+                                                        title="Modifier repas / options / e-mail"
+                                                        data-id="{{ p.retrait_id }}"
+                                                        data-dossard="{{ p.dossard }}"
+                                                        data-nom="{{ p.nom_complet }}"
+                                                        data-repas="{{ p.repas_nb }}"
+                                                        data-options="{{ p.options_detail|default('') }}"
+                                                        data-email="{{ p.email_override|default(p.email_run|default('')) }}">
+                                                    <i class="ri-edit-line"></i>
+                                                </button>
+                                                <a href="{{ path('rc_retrait_mail_apercu', {id: p.retrait_id}) }}"
+                                                   class="btn btn-sm btn-outline-primary"
+                                                   title="Aperçu mail & QR">
+                                                    <i class="ri-qr-code-line"></i>
+                                                </a>
+                                                {% if p.email_effectif %}
+                                                    <form method="post" action="{{ path('rc_retrait_mail_unitaire', {id: p.retrait_id}) }}" class="d-inline">
+                                                        <input type="hidden" name="_token" value="{{ csrf_token('rc_retrait_mail') }}">
+                                                        <button type="submit" class="btn btn-sm btn-outline-info" title="Envoyer / renvoyer le mail QR">
+                                                            <i class="ri-mail-send-line"></i>
+                                                        </button>
+                                                    </form>
+                                                {% endif %}
+                                                {% if p.est_retire %}
+                                                    <form method="post" action="{{ path('rc_retrait_annuler', {id: p.retrait_id}) }}" class="d-inline" onsubmit="return confirm('Annuler le retrait du dossard #{{ p.dossard }} ?');">
+                                                        <input type="hidden" name="_token" value="{{ csrf_token('rc_retrait_annuler') }}">
+                                                        <button type="submit" class="btn btn-sm btn-outline-danger" title="Annuler le retrait">
+                                                            <i class="ri-arrow-go-back-line"></i>
+                                                        </button>
+                                                    </form>
+                                                {% endif %}
+                                            {% endif %}
+                                        </div>
+                                    </td>
+                                </tr>
+                            {% else %}
+                                <tr>
+                                    <td colspan="8" class="text-center text-muted py-4">
+                                        Aucun participant trouvé dans <code>{{ evenement.table_run }}</code>.
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        {% endif %}
+    {% endif %}
+
+    {# ===== MODAL ÉDITION OPTIONS / REPAS / E-MAIL ===== #}
+    <div class="modal fade" id="modalEditOptions" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog">
+            <form method="post" id="formEditOptions" class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Options & e-mail — Dossard <span id="modalDossardLabel"></span></h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
+                </div>
+                <div class="modal-body">
+                    <input type="hidden" name="_token" value="{{ csrf_token('rc_retrait_options') }}">
+                    <p class="text-muted fs-13 mb-3" id="modalNomLabel"></p>
+
+                    <div class="mb-3">
+                        <label class="form-label" for="inputRepasNb">Nombre de repas réservés</label>
+                        <input type="number" min="0" max="50" class="form-control" id="inputRepasNb" name="repas_nb" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="inputOptionsDetail">Détail formule / options</label>
+                        <input type="text" maxlength="255" class="form-control" id="inputOptionsDetail" name="options_detail" placeholder="Ex. Course + repas, T-shirt M">
+                    </div>
+                    <div class="mb-0">
+                        <label class="form-label" for="inputEmailOverride">Adresse e-mail (surcharge)</label>
+                        <input type="email" maxlength="120" class="form-control" id="inputEmailOverride" name="email_override" placeholder="coureur@exemple.fr">
+                        <div class="form-text">Stockée sans modifier la table <code>run_*</code>.</div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Annuler</button>
+                    <button type="submit" class="btn btn-primary">Enregistrer</button>
+                </div>
+            </form>
+        </div>
+    </div>
+{% endblock %}
+
+{% block vendor_scripts %}
+    <script type="module" src="{{ asset('assets/js/app.js') }}"></script>
+{% endblock %}
+
+{% block page_scripts %}
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // Filtrage instantané du tableau des participants
+            const filtreTexte = document.getElementById('filtreTexteRetrait');
+            const filtreStatut = document.getElementById('filtreStatutRetrait');
+            const lignes = document.querySelectorAll('#tablePreparationRetrait tbody tr[data-search]');
+
+            const appliquerFiltres = () => {
+                const q = (filtreTexte?.value || '').trim().toLowerCase();
+                const statut = filtreStatut?.value || 'all';
+
+                lignes.forEach((tr) => {
+                    const matchTexte = q === '' || tr.dataset.search.includes(q);
+                    let matchStatut = true;
+                    if (statut === 'en_attente') matchStatut = tr.dataset.retire === '0';
+                    else if (statut === 'retire') matchStatut = tr.dataset.retire === '1';
+                    else if (statut === 'incomplet') matchStatut = tr.dataset.complet === '0';
+                    else if (statut === 'avec_repas') matchStatut = tr.dataset.repas === '1';
+                    else if (statut === 'sans_mail') matchStatut = tr.dataset.email === '0';
+
+                    tr.style.display = (matchTexte && matchStatut) ? '' : 'none';
+                });
+            };
+
+            filtreTexte?.addEventListener('input', appliquerFiltres);
+            filtreStatut?.addEventListener('change', appliquerFiltres);
+
+            // Ouverture du modal d'édition repas / options / e-mail
+            const modalEl = document.getElementById('modalEditOptions');
+            const formEdit = document.getElementById('formEditOptions');
+            if (modalEl && formEdit && window.bootstrap) {
+                const modal = new window.bootstrap.Modal(modalEl);
+                document.querySelectorAll('.js-edit-options').forEach((btn) => {
+                    btn.addEventListener('click', () => {
+                        const id = btn.dataset.id;
+                        formEdit.action = '{{ path('rc_retrait_update_options', {id: 999999}) }}'.replace('999999', id);
+                        document.getElementById('modalDossardLabel').textContent = '#' + btn.dataset.dossard;
+                        document.getElementById('modalNomLabel').textContent = btn.dataset.nom;
+                        document.getElementById('inputRepasNb').value = btn.dataset.repas || '0';
+                        document.getElementById('inputOptionsDetail').value = btn.dataset.options || '';
+                        document.getElementById('inputEmailOverride').value = btn.dataset.email || '';
+                        modal.show();
+                    });
+                });
+            }
+
+            // Campagne d'envoi d'e-mails par lots AJAX
+            const btnLancer = document.getElementById('btnLancerCampagneMail');
+            const btnStop = document.getElementById('btnStopCampagneMail');
+            const zoneProgress = document.getElementById('zoneProgressMail');
+            const barre = document.getElementById('barreProgressMail');
+            const resume = document.getElementById('resumeProgressMail');
+            const journal = document.getElementById('journalProgressMail');
+
+            if (btnLancer && btnStop) {
+                let stopDemande = false;
+
+                btnStop.addEventListener('click', () => {
+                    stopDemande = true;
+                    btnStop.disabled = true;
+                });
+
+                btnLancer.addEventListener('click', async () => {
+                    const simulation = document.getElementById('optSimulation').checked;
+                    const uniquementNonEnvoyes = document.getElementById('optNonEnvoyes').checked;
+                    const uniquementComplets = document.getElementById('optUniquementComplets').checked;
+
+                    if (!simulation && !confirm('Confirmer l’envoi RÉEL des e-mails QR code aux participants ?')) {
+                        return;
+                    }
+
+                    stopDemande = false;
+                    btnLancer.disabled = true;
+                    btnStop.disabled = false;
+                    btnStop.classList.remove('d-none');
+                    zoneProgress.classList.remove('d-none');
+                    journal.innerHTML = '';
+
+                    let totalInitial = null;
+                    let traites = 0;
+                    let totalEnvoyes = 0;
+                    let totalErreurs = 0;
+                    let offsetSimulation = 0;
+
+                    try {
+                        while (!stopDemande) {
+                            const resp = await fetch('{{ path('rc_retrait_mail_lot') }}', {
+                                method: 'POST',
+                                headers: {
+                                    'Content-Type': 'application/json',
+                                    'X-CSRF-TOKEN': '{{ csrf_token('rc_retrait_mail') }}',
+                                },
+                                body: JSON.stringify({
+                                    limit: 20,
+                                    uniquementNonEnvoyes,
+                                    uniquementComplets,
+                                    simulation,
+                                    offsetSimulation,
+                                }),
+                            });
+
+                            const data = await resp.json();
+                            if (!resp.ok) {
+                                throw new Error(data.error || 'Erreur serveur lors de l’envoi.');
+                            }
+
+                            if (totalInitial === null) {
+                                totalInitial = data.total_eligibles || 0;
+                            }
+
+                            const nbLot = (data.envoyes || 0) + (data.simules || 0) + (data.ignores || 0) + (data.erreurs || 0);
+                            traites += nbLot;
+                            totalEnvoyes += (data.envoyes || 0) + (data.simules || 0);
+                            totalErreurs += (data.erreurs || 0);
+                            offsetSimulation += nbLot;
+
+                            (data.details || []).forEach((line) => {
+                                const div = document.createElement('div');
+                                div.textContent = line;
+                                journal.appendChild(div);
+                            });
+                            journal.scrollTop = journal.scrollHeight;
+
+                            const pct = totalInitial > 0 ? Math.min(100, Math.round((traites / totalInitial) * 100)) : 100;
+                            barre.style.width = pct + '%';
+                            barre.textContent = pct + ' %';
+                            resume.textContent = `${simulation ? '[Simulation] ' : ''}${totalEnvoyes} traité(s), ${totalErreurs} erreur(s), ${data.restants} restant(s).`;
+
+                            if (data.restants <= 0 || nbLot === 0) {
+                                break;
+                            }
+                        }
+
+                        if (!simulation && totalEnvoyes > 0) {
+                            resume.textContent += ' Actualisez la page pour voir les dates d’envoi à jour.';
+                        }
+                    } catch (err) {
+                        const div = document.createElement('div');
+                        div.className = 'text-danger fw-semibold';
+                        div.textContent = 'Erreur : ' + err.message;
+                        journal.appendChild(div);
+                    } finally {
+                        btnLancer.disabled = false;
+                        btnStop.classList.add('d-none');
+                    }
+                });
+            }
+        });
+    </script>
+{% endblock %}
