@@ -1,0 +1,199 @@
+{% extends 'partials/layouts/master.html.twig' %}
+
+{% block page_title %}{{ mode.libelle }}{% endblock %}
+{% block head_title %}Inscription — Équipe {{ mode.titrePage }}{% endblock %}
+{% block head_sub_title %}Inscriptions{% endblock %}
+
+{% block page_contents %}
+    {% for label, messages in app.flashes %}
+        {% for message in messages %}
+            <div class="alert alert-{{ label == 'error' ? 'danger' : label }} alert-dismissible fade show" role="alert">
+                {{ message }}
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Fermer"></button>
+            </div>
+        {% endfor %}
+    {% endfor %}
+
+    {% if evenement is null %}
+        {% include 'rc/inscriptions/_etat_vide.html.twig' with {
+            message_vide: "Sélectionnez un événement actif pour ajouter ou modifier une équipe " ~ mode.libelle ~ " dans sa table d'inscriptions."
+        } %}
+    {% else %}
+        {% include 'rc/inscriptions/_entete_evenement.html.twig' %}
+
+        {% if not contexte.table_run_existe %}
+            <div class="alert alert-danger" role="alert">
+                <i class="ri-error-warning-line me-1"></i>
+                La table <code>{{ evenement.table_run }}</code> n'existe pas dans la base de données locale.
+            </div>
+        {% else %}
+            {% set couleursMembres = ['primary', 'danger', 'info'] %}
+            <div class="row g-4"
+                 id="inscriptionWorkspace"
+                 data-mode="{{ mode.slug }}"
+                 data-lookup-url="{{ path('rc_inscriptions_lookup') }}"
+                 data-regles-actives="{{ contexte.regles_dossards_actives ? 'true' : 'false' }}"
+                 data-label-ajout="Enregistrer l'équipe {{ mode.libelle }}"
+                 data-label-modif="Mettre à jour l'équipe {{ mode.libelle }}"
+                 data-dossard-id="{{ form.dossard.vars.id }}"
+                 data-nom-equipe-id="{{ form.nomEquipe.vars.id }}">
+
+                {# ===== COLONNE GAUCHE : RECHERCHE + FORMULAIRE ÉQUIPE DUO / TRIO ===== #}
+                <div class="col-xl-7 col-lg-7">
+                    {% include 'rc/inscriptions/_recherche_dossard.html.twig' with {
+                        route_cible: mode.routeName,
+                        libelle_nouveau: 'Nouvelle équipe ' ~ mode.libelle
+                    } %}
+
+                    <div class="card border-0 shadow-sm">
+                        <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
+                            <h5 class="card-title mb-0">
+                                <i class="ri-team-line text-primary me-1"></i>Fiche équipe ({{ mode.titrePage }})
+                            </h5>
+                            <div id="etatModeBadge">
+                                {% if fiche_existante %}
+                                    <span class="badge bg-warning-subtle text-warning fs-12 px-3 py-2">
+                                        <i class="ri-edit-line me-1"></i>Mode modification — #{{ fiche_existante.dossard }}
+                                    </span>
+                                {% else %}
+                                    <span class="badge bg-success-subtle text-success fs-12 px-3 py-2">
+                                        <i class="ri-add-circle-line me-1"></i>Nouvelle inscription
+                                    </span>
+                                {% endif %}
+                            </div>
+                        </div>
+                        <div class="card-body">
+                            {{ form_start(form, {'attr': {'id': 'equipeInscriptionForm'}}) }}
+                                <div id="alerteEcrasement" class="alert alert-warning d-flex align-items-center gap-2 py-2 px-3 fs-13 {{ fiche_existante ? '' : 'd-none' }}">
+                                    <i class="ri-alert-line fs-18 flex-shrink-0"></i>
+                                    <div>
+                                        Ce dossard appartient déjà à <strong id="alerteEcrasementNom">{{ fiche_existante ? fiche_existante.nom_prenom : '' }}</strong>.
+                                        L'enregistrement mettra à jour sa fiche.
+                                        <button type="button" class="btn btn-link btn-sm p-0 ms-2 align-baseline" id="btnChargerDepuisAlerte">
+                                            Charger ses informations
+                                        </button>
+                                    </div>
+                                </div>
+
+                                {% if fiche_existante and fiche_existante.sexe == 'X' %}
+                                    <div class="alert alert-info py-2 px-3 fs-12 mb-3">
+                                        <i class="ri-information-line me-1"></i>
+                                        Cette fiche étant enregistrée en catégorie mixte (<code>X</code>), confirmez le sexe individuel de chaque coureur ci-dessous.
+                                    </div>
+                                {% endif %}
+
+                                <div class="row g-3 mb-4">
+                                    <div class="col-md-4">
+                                        {{ form_label(form.dossard, null, {'label_attr': {'class': 'form-label fw-semibold'}}) }}
+                                        {{ form_widget(form.dossard, {'attr': {'class': 'form-control fw-bold'}}) }}
+                                        {{ form_errors(form.dossard) }}
+                                        <div class="form-text" id="courseDetecteeInfo">
+                                            {% if course_detectee %}
+                                                Course détectée : <span class="badge bg-primary-subtle text-primary">{{ course_detectee }}</span>
+                                            {% elseif dossard_recherche and contexte.regles_dossards_actives %}
+                                                <span class="text-danger">Hors plage codée (<code>COURSE_NON_CODE</code>)</span>
+                                            {% else %}
+                                                Saisissez un numéro ou choisissez le prochain libre à droite.
+                                            {% endif %}
+                                        </div>
+                                    </div>
+
+                                    <div class="col-md-5">
+                                        {{ form_label(form.nomEquipe, null, {'label_attr': {'class': 'form-label fw-semibold'}}) }}
+                                        {{ form_widget(form.nomEquipe, {'attr': {'class': 'form-control'}}) }}
+                                        {{ form_errors(form.nomEquipe) }}
+                                        <div class="form-text">Stocké dans la colonne <code>club</code> (normalisé, max 50 car.).</div>
+                                    </div>
+
+                                    <div class="col-md-3 d-flex flex-column justify-content-start">
+                                        <div class="border rounded bg-light px-3 py-2 mt-md-4">
+                                            <div class="fs-11 text-muted text-uppercase">Catégorie équipe</div>
+                                            <div class="fw-bold text-primary fs-13" id="previewCategorieFfa">—</div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="row g-3">
+                                    {% for membreForm in form.membres %}
+                                        {% set couleur = couleursMembres[loop.index0]|default('secondary') %}
+                                        <div class="{{ mode.taille == 2 ? 'col-md-6' : 'col-12' }}">
+                                            <div class="border rounded p-3 h-100 bg-light-subtle js-membre-bloc">
+                                                <div class="d-flex align-items-center justify-content-between mb-3">
+                                                    <span class="badge bg-{{ couleur }}-subtle text-{{ couleur }} fs-12 px-2 py-1">
+                                                        <i class="ri-user-line me-1"></i>Coureur {{ loop.index }}
+                                                    </span>
+                                                </div>
+                                                <div class="row g-2">
+                                                    <div class="col-sm-6">
+                                                        {{ form_label(membreForm.nom, null, {'label_attr': {'class': 'form-label fs-12 fw-semibold mb-1'}}) }}
+                                                        {{ form_widget(membreForm.nom, {'attr': {'class': 'form-control form-control-sm text-uppercase js-membre-nom'}}) }}
+                                                        {{ form_errors(membreForm.nom) }}
+                                                    </div>
+                                                    <div class="col-sm-6">
+                                                        {{ form_label(membreForm.prenom, null, {'label_attr': {'class': 'form-label fs-12 fw-semibold mb-1'}}) }}
+                                                        {{ form_widget(membreForm.prenom, {'attr': {'class': 'form-control form-control-sm text-uppercase js-membre-prenom'}}) }}
+                                                        {{ form_errors(membreForm.prenom) }}
+                                                    </div>
+                                                    <div class="col-sm-6">
+                                                        {{ form_label(membreForm.sexe, null, {'label_attr': {'class': 'form-label fs-12 fw-semibold mb-1'}}) }}
+                                                        {{ form_widget(membreForm.sexe, {'attr': {'class': 'form-select form-select-sm js-membre-sexe'}}) }}
+                                                        {{ form_errors(membreForm.sexe) }}
+                                                    </div>
+                                                    <div class="col-sm-6">
+                                                        {{ form_label(membreForm.annee, null, {'label_attr': {'class': 'form-label fs-12 fw-semibold mb-1'}}) }}
+                                                        {{ form_widget(membreForm.annee, {'attr': {'class': 'form-select form-select-sm js-membre-annee'}}) }}
+                                                        {{ form_errors(membreForm.annee) }}
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    {% endfor %}
+
+                                    {% set afficherDistanceManuelle = not contexte.regles_dossards_actives or (course_detectee is null and (dossard_recherche is not null or form.dossard.vars.value is not empty)) %}
+                                    <div class="col-12 {{ afficherDistanceManuelle ? '' : 'd-none' }}" id="blocDistanceManuelle">
+                                        {{ form_label(form.distanceManuelle, null, {'label_attr': {'class': 'form-label text-warning-emphasis fw-semibold'}}) }}
+                                        {{ form_widget(form.distanceManuelle, {'attr': {'class': 'form-select'}}) }}
+                                        {{ form_errors(form.distanceManuelle) }}
+                                        <div class="form-text">
+                                            Aucune plage de dossard codée ne correspond à ce numéro : sélectionnez l'épreuve cible si besoin.
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <datalist id="clubsExistantsDatalist">
+                                    {% for clubExistant in contexte.clubs_existants %}
+                                        <option value="{{ clubExistant }}"></option>
+                                    {% endfor %}
+                                </datalist>
+
+                                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-4 pt-3 border-top">
+                                    <span class="text-muted fs-12">
+                                        <i class="ri-information-line me-1"></i>Format legacy (<code>{{ mode.prefixe }}</code>, troncature auto aux colonnes SQL).
+                                    </span>
+                                    <button type="submit" class="btn btn-primary px-4" id="btnSoumettreEquipe">
+                                        <i class="ri-save-line me-1"></i>
+                                        <span id="btnSoumettreLabel">{{ fiche_existante ? "Mettre à jour l'équipe " ~ mode.libelle : "Enregistrer l'équipe " ~ mode.libelle }}</span>
+                                    </button>
+                                </div>
+                            {{ form_end(form) }}
+                        </div>
+                    </div>
+                </div>
+
+                {% include 'rc/inscriptions/_panneau_dossards_participants.html.twig' with {
+                    route_cible: mode.routeName
+                } %}
+            </div>
+        {% endif %}
+    {% endif %}
+{% endblock %}
+
+{% block vendor_scripts %}
+    <script type="module" src="{{ asset('assets/js/app.js') }}"></script>
+{% endblock %}
+
+{% block page_scripts %}
+{% if evenement is not null and contexte.table_run_existe %}
+    <script src="{{ asset('assets/js/pages/rc-inscription.init.js') }}"></script>
+{% endif %}
+{% endblock %}
