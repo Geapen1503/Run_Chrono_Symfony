@@ -3,7 +3,6 @@
 namespace App\Service;
 
 use App\Model\CoureurSoloData;
-use Doctrine\DBAL\Connection;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -13,9 +12,7 @@ use Psr\Log\LoggerInterface;
 final class InscriptionSoloService
 {
     public function __construct(
-        private readonly Connection $db,
-        private readonly ParticipantsService $participantsService,
-        private readonly DossardResolverService $dossardResolver,
+        private readonly InscriptionTableRunService $tableRunService,
         private readonly CategorieFfaCalculator $categorieCalculator,
         private readonly ClubNormalizer $clubNormalizer,
         private readonly LoggerInterface $logger,
@@ -30,71 +27,7 @@ final class InscriptionSoloService
      */
     public function getContexte(array $evenement): array
     {
-        $tableRun = trim((string) ($evenement['table_run'] ?? ''));
-        $tableExiste = $this->participantsService->tableExists($tableRun);
-        $coursesConfig = $this->dossardResolver->getCoursesConfig($evenement);
-        $coursesNoms = array_values(array_map(static fn ($c): string => $c->nomCourse, $coursesConfig));
-
-        if (!$tableExiste) {
-            return [
-                'table_run_existe' => false,
-                'regles_dossards_actives' => $this->dossardResolver->possedeReglesDossards($evenement),
-                'courses_noms' => $coursesNoms,
-                'stats_dossards' => $this->dossardResolver->calculerStatsDossards($evenement, []),
-                'total_participants' => 0,
-                'clubs_existants' => [],
-                'participants_rapides' => [],
-            ];
-        }
-
-        $lignes = $this->db->fetchAllAssociative("SELECT * FROM `{$tableRun}`");
-        $participants = [];
-        $clubsMap = [];
-        $dossardsDistincts = [];
-
-        foreach ($lignes as $ligne) {
-            $dossardStr = trim((string) ($ligne['dossard'] ?? ''));
-            $dossardNum = ctype_digit($dossardStr) ? (int) $dossardStr : (int) preg_replace('/\D+/', '', $dossardStr);
-            $club = trim((string) ($ligne['club'] ?? ''));
-
-            if ($dossardStr !== '') {
-                $dossardsDistincts[$dossardStr] = true;
-            }
-            if ($club !== '') {
-                $clubsMap[$club] = true;
-            }
-
-            $participants[] = [
-                'id_dossard' => isset($ligne['id_dossard']) ? (int) $ligne['id_dossard'] : 0,
-                'dossard' => $dossardStr,
-                'dossard_num' => $dossardNum,
-                'nom' => trim((string) ($ligne['nom'] ?? '')),
-                'prenom' => trim((string) ($ligne['prenom'] ?? '')),
-                'nom_prenom' => trim((string) ($ligne['nom_prenom'] ?? '')),
-                'sexe' => strtoupper(trim((string) ($ligne['sexe'] ?? ''))),
-                'annee' => trim((string) ($ligne['annee'] ?? '')),
-                'categorie' => trim((string) ($ligne['categorie'] ?? '')),
-                'club' => $club,
-                'licence' => trim((string) ($ligne['licence'] ?? '')),
-                'distance' => trim((string) ($ligne['distance'] ?? '')),
-            ];
-        }
-
-        // Tri des plus récemment saisis en premier pour l'accès rapide jour J
-        usort($participants, static fn (array $a, array $b): int => $b['id_dossard'] <=> $a['id_dossard']);
-
-        $clubsExistants = array_keys($clubsMap);
-        sort($clubsExistants, \SORT_NATURAL | \SORT_FLAG_CASE);
-
-        return [
-            'table_run_existe' => true,
-            'regles_dossards_actives' => $this->dossardResolver->possedeReglesDossards($evenement),
-            'courses_noms' => $coursesNoms,
-            'stats_dossards' => $this->dossardResolver->calculerStatsDossards($evenement, $participants),
-            'total_participants' => count($dossardsDistincts),
-            'clubs_existants' => $clubsExistants,
-            'participants_rapides' => $participants,
-        ];
+        return $this->tableRunService->getContexte($evenement);
     }
 
     /**
@@ -105,42 +38,7 @@ final class InscriptionSoloService
      */
     public function rechercherParDossard(array $evenement, int $dossard): ?array
     {
-        $tableRun = trim((string) ($evenement['table_run'] ?? ''));
-        if ($dossard <= 0 || !$this->participantsService->tableExists($tableRun)) {
-            return null;
-        }
-
-        $row = $this->db->fetchAssociative(
-            "SELECT * FROM `{$tableRun}` WHERE dossard = :dossard LIMIT 1",
-            ['dossard' => (string) $dossard]
-        );
-
-        if (!$row) {
-            return null;
-        }
-
-        $nom = trim((string) ($row['nom'] ?? ''));
-        $prenom = trim((string) ($row['prenom'] ?? ''));
-        $nomPrenom = trim((string) ($row['nom_prenom'] ?? ''));
-        if ($nom === '' && $nomPrenom !== '') {
-            $parties = preg_split('/\s+/', $nomPrenom, 2) ?: [];
-            $nom = $parties[0] ?? '';
-            $prenom = $prenom !== '' ? $prenom : ($parties[1] ?? '');
-        }
-
-        return [
-            'id_dossard' => isset($row['id_dossard']) ? (int) $row['id_dossard'] : null,
-            'dossard' => (int) ($row['dossard'] ?? $dossard),
-            'nom' => $nom,
-            'prenom' => $prenom,
-            'nom_prenom' => $nomPrenom !== '' ? $nomPrenom : trim("{$nom} {$prenom}"),
-            'sexe' => strtoupper(trim((string) ($row['sexe'] ?? ''))),
-            'annee' => is_numeric($row['annee'] ?? null) ? (int) $row['annee'] : null,
-            'categorie' => trim((string) ($row['categorie'] ?? '')),
-            'club' => trim((string) ($row['club'] ?? '')),
-            'licence' => trim((string) ($row['licence'] ?? '')),
-            'distance' => trim((string) ($row['distance'] ?? '')),
-        ];
+        return $this->tableRunService->rechercherParDossard($evenement, $dossard);
     }
 
     /**
@@ -170,16 +68,6 @@ final class InscriptionSoloService
      */
     public function enregistrerCoureur(array $evenement, CoureurSoloData $data, string $operateur = 'admin'): array
     {
-        $tableRun = trim((string) ($evenement['table_run'] ?? ''));
-        if (!$this->participantsService->tableExists($tableRun)) {
-            throw new \RuntimeException(sprintf("La table '%s' est introuvable en base.", $tableRun));
-        }
-
-        $colonnes = $this->participantsService->getColonnesTable($tableRun);
-        if ($colonnes === []) {
-            throw new \RuntimeException(sprintf("Impossible de lire les colonnes de '%s'.", $tableRun));
-        }
-
         $dossard = (int) $data->dossard;
         $nom = $this->clubNormalizer->normaliserIdentite($data->nom);
         $prenom = $this->clubNormalizer->normaliserIdentite($data->prenom);
@@ -190,18 +78,7 @@ final class InscriptionSoloService
         $licence = $this->clubNormalizer->normaliserLicence($data->licence);
 
         $categories = $this->categorieCalculator->calculerAvecSexe($annee, $sexe);
-        $courseResolue = $this->dossardResolver->resoudreCoursePourDossard($evenement, $dossard);
-
-        $horsPlage = false;
-        if ($courseResolue !== null) {
-            $distance = $courseResolue;
-        } elseif ($data->distanceManuelle !== null && trim($data->distanceManuelle) !== '') {
-            $distance = trim($data->distanceManuelle);
-            $horsPlage = $this->dossardResolver->possedeReglesDossards($evenement);
-        } else {
-            $distance = DossardResolverService::COURSE_NON_CODE;
-            $horsPlage = true;
-        }
+        $resolution = $this->tableRunService->resoudreDistance($evenement, $dossard, $data->distanceManuelle);
 
         $donnees = [
             'dossard' => (string) $dossard,
@@ -211,59 +88,33 @@ final class InscriptionSoloService
             'sexe' => $sexe,
             'club' => $club,
             'licence' => $licence,
-            'distance' => $distance,
+            'distance' => $resolution['distance'],
             'nom' => $nom,
             'prenom' => $prenom,
             'categorie_2019' => $categories['categorie_2019'],
         ];
 
-        $action = $this->db->transactional(function () use ($tableRun, $dossard, $donnees, $colonnes): string {
-            $existant = $this->db->fetchOne(
-                "SELECT id_dossard FROM `{$tableRun}` WHERE dossard = :dossard LIMIT 1",
-                ['dossard' => (string) $dossard]
-            );
-
-            $colonnesMap = array_flip($colonnes);
-            $payload = array_intersect_key($donnees, $colonnesMap);
-
-            if ($existant === false) {
-                // Valeurs par défaut explicites pour les colonnes NOT NULL sans défaut (mode strict MySQL 8)
-                foreach (['naissance' => '', 'abandon' => 0, 'rgpd' => 0] as $colDefaut => $valDefaut) {
-                    if (isset($colonnesMap[$colDefaut]) && !array_key_exists($colDefaut, $payload)) {
-                        $payload[$colDefaut] = $valDefaut;
-                    }
-                }
-                $this->db->insert("`{$tableRun}`", $payload);
-
-                return 'insert';
-            }
-
-            $this->db->update("`{$tableRun}`", $payload, ['dossard' => (string) $dossard]);
-
-            return 'update';
-        });
-
-        $totalParticipants = (int) $this->db->fetchOne("SELECT COUNT(DISTINCT dossard) FROM `{$tableRun}`");
+        $persistance = $this->tableRunService->persisterLigne($evenement, $dossard, $donnees);
 
         $this->logger->info('Inscription coureur solo enregistrée', [
             'evenement' => $evenement['id_html'] ?? '',
-            'table_run' => $tableRun,
-            'action' => $action,
+            'table_run' => $persistance['table_run'],
+            'action' => $persistance['action'],
             'dossard' => $dossard,
             'nom_prenom' => $nomPrenom,
-            'distance' => $distance,
+            'distance' => $resolution['distance'],
             'categorie' => $categories['categorie'],
             'operateur' => $operateur,
         ]);
 
         return [
-            'action' => $action,
+            'action' => $persistance['action'],
             'dossard' => $dossard,
             'nom_prenom' => $nomPrenom,
-            'distance' => $distance,
-            'hors_plage' => $horsPlage,
+            'distance' => $resolution['distance'],
+            'hors_plage' => $resolution['hors_plage'],
             'categorie' => $categories['categorie'],
-            'total_participants' => $totalParticipants,
+            'total_participants' => $persistance['total_participants'],
         ];
     }
 }

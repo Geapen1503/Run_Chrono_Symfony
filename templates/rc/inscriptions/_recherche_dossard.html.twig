@@ -1,0 +1,52 @@
+{# Carte de recherche / pré-remplissage d'un dossard existant #}
+<div class="card border-0 shadow-sm mb-4">
+    <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <div>
+            <h5 class="card-title mb-0">
+                <i class="ri-search-line text-primary me-1"></i>Charger un dossard existant
+            </h5>
+            <p class="text-muted mb-0 fs-12">
+                Interroge <code>{{ evenement.table_run }}</code> pour pré-remplir la fiche en vue d'une modification.
+            </p>
+        </div>
+        <a href="{{ path(route_cible) }}" class="btn btn-sm btn-light" id="btnResetFormInscription">
+            <i class="ri-refresh-line me-1"></i>{{ libelle_nouveau|default('Nouveau') }}
+        </a>
+    </div>
+    <div class="card-body">
+        <form method="get" action="{{ path(route_cible) }}" class="row g-2 align-items-end">
+            <div class="col-sm-7">
+                <label class="form-label fs-13" for="rechercheDossardInput">Numéro de dossard</label>
+                <div class="input-group">
+                    <span class="input-group-text bg-light"><i class="ri-hashtag"></i></span>
+                    <input type="number"
+                           min="1"
+                           class="form-control"
+                           id="rechercheDossardInput"
+                           name="dossard"
+                           placeholder="Ex. 342"
+                           value="{{ dossard_recherche ?? '' }}">
+                </div>
+            </div>
+            <div class="col-sm-5 d-flex gap-2">
+                <button type="submit" class="btn btn-info flex-grow-1">
+                    <i class="ri-search-line me-1"></i>Rechercher
+                </button>
+            </div>
+        </form>
+
+        {% if dossard_recherche is not null %}
+            <div class="mt-3 mb-0 alert {{ fiche_existante ? 'alert-warning' : 'alert-info' }} py-2 px-3 fs-13">
+                {% if fiche_existante %}
+                    <i class="ri-edit-box-line me-1"></i>
+                    Dossard <strong>#{{ fiche_existante.dossard }}</strong> trouvé :
+                    <strong>{{ fiche_existante.nom_prenom }}</strong>
+                    ({{ fiche_existante.distance ?: '—' }}, {{ fiche_existante.categorie ?: '—' }}).
+                {% else %}
+                    <i class="ri-user-add-line me-1"></i>
+                    Aucun inscrit trouvé sur le dossard <strong>#{{ dossard_recherche }}</strong> — prêt pour une nouvelle inscription.
+                {% endif %}
+            </div>
+        {% endif %}
+    </div>
+</div>

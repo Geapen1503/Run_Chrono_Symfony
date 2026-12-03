@@ -4,8 +4,6 @@ namespace App\Form;
 
 use App\Model\CoureurSoloData;
 use Symfony\Component\Form\AbstractType;
-use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
-use Symfony\Component\Form\Extension\Core\Type\IntegerType;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\OptionsResolver\OptionsResolver;
@@ -18,58 +16,13 @@ class CoureurSoloType extends AbstractType
 {
     public function buildForm(FormBuilderInterface $builder, array $options): void
     {
-        $anneeCourante = (int) date('Y');
-        $annees = [];
-        for ($age = 3; $age <= 90; ++$age) {
-            $anneeOption = $anneeCourante - $age;
-            $annees[(string) $anneeOption] = $anneeOption;
-        }
-
         /** @var list<string> $coursesDisponibles */
         $coursesDisponibles = $options['courses_disponibles'];
-        $choicesCourses = [];
-        foreach ($coursesDisponibles as $nomCourse) {
-            $choicesCourses[$nomCourse] = $nomCourse;
-        }
+
+        CoureurFormSupport::addDossardField($builder);
+        CoureurFormSupport::addIdentiteFields($builder);
 
         $builder
-            ->add('dossard', IntegerType::class, [
-                'label' => 'Numéro de dossard',
-                'attr' => [
-                    'min' => 1,
-                    'placeholder' => 'Ex. 342',
-                    'autocomplete' => 'off',
-                ],
-            ])
-            ->add('nom', TextType::class, [
-                'label' => 'Nom',
-                'attr' => [
-                    'maxlength' => 40,
-                    'placeholder' => 'DUPONT',
-                    'autocomplete' => 'off',
-                ],
-            ])
-            ->add('prenom', TextType::class, [
-                'label' => 'Prénom',
-                'attr' => [
-                    'maxlength' => 40,
-                    'placeholder' => 'JEAN',
-                    'autocomplete' => 'off',
-                ],
-            ])
-            ->add('sexe', ChoiceType::class, [
-                'label' => 'Sexe',
-                'placeholder' => 'Choisir…',
-                'choices' => [
-                    'Homme (H)' => 'H',
-                    'Femme (F)' => 'F',
-                ],
-            ])
-            ->add('annee', ChoiceType::class, [
-                'label' => 'Année de naissance',
-                'placeholder' => 'Choisir…',
-                'choices' => $annees,
-            ])
             ->add('club', TextType::class, [
                 'label' => 'Club',
                 'required' => false,
@@ -88,13 +41,9 @@ class CoureurSoloType extends AbstractType
                     'placeholder' => 'Facultatif',
                     'autocomplete' => 'off',
                 ],
-            ])
-            ->add('distanceManuelle', ChoiceType::class, [
-                'label' => 'Course (si dossard hors plage codée)',
-                'required' => false,
-                'placeholder' => 'Détection automatique par plage de dossards',
-                'choices' => $choicesCourses,
             ]);
+
+        CoureurFormSupport::addDistanceManuelleField($builder, $coursesDisponibles);
     }
 
     public function configureOptions(OptionsResolver $resolver): void

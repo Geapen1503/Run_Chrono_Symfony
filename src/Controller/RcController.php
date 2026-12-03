@@ -278,19 +278,7 @@ class RcController extends AbstractController
         return $this->placeholder('Classement TOP N', '3.3', 'Résultats');
     }
 
-    // --- Phase 4 — Ajout / modif (Coureur solo géré dans RcInscriptionController) ---
-
-    #[Route('/inscriptions/duo', name: 'rc_inscriptions_duo', methods: ['GET'])]
-    public function inscriptionsDuo(): Response
-    {
-        return $this->placeholder('Ajout / modification DUO', '4.2', 'Inscriptions');
-    }
-
-    #[Route('/inscriptions/trio', name: 'rc_inscriptions_trio', methods: ['GET'])]
-    public function inscriptionsTrio(): Response
-    {
-        return $this->placeholder('Ajout / modification TRIO', '4.3', 'Inscriptions');
-    }
+    // --- Phase 4 — Ajout / modif (Coureur solo, DUO et TRIO gérés dans RcInscriptionController) ---
 
     // --- Phase 5 — Infos diverses ---
 

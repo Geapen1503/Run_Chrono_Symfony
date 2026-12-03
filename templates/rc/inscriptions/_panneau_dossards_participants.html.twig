@@ -1,0 +1,133 @@
+{# Colonne droite partagée : état des plages de dossards + liste filtrable pour édition rapide #}
+<div class="col-xl-5 col-lg-5">
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header">
+            <h5 class="card-title mb-0">
+                <i class="ri-price-tag-3-line text-primary me-1"></i>Dossards & courses
+            </h5>
+            <p class="text-muted mb-0 fs-12">
+                Cliquez sur un prochain dossard disponible pour l'utiliser dans le formulaire.
+            </p>
+        </div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr class="fs-11 text-muted text-uppercase">
+                            <th>Course</th>
+                            <th>Plages</th>
+                            <th class="text-center">Inscrits</th>
+                            <th class="text-end">Prochain libre</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for stat in contexte.stats_dossards %}
+                            <tr>
+                                <td>
+                                    <div class="fw-semibold fs-13">{{ stat.nom }}</div>
+                                    {% if stat.heure_depart and stat.heure_depart != '00:00:00' %}
+                                        <small class="text-muted fs-11">
+                                            <i class="ri-time-line me-1"></i>{{ stat.heure_depart|slice(0, 5) }}
+                                        </small>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <span class="font-monospace fs-12 text-muted">{{ stat.plages_label }}</span>
+                                </td>
+                                <td class="text-center">
+                                    {% if stat.a_regles %}
+                                        <span class="fw-semibold">{{ stat.attribues }}</span> / {{ stat.total_codes }}
+                                        <div>
+                                            {% if stat.complet %}
+                                                <span class="badge bg-danger-subtle text-danger fs-11">Complet</span>
+                                            {% else %}
+                                                <span class="badge bg-success-subtle text-success fs-11">Reste {{ stat.restants }}</span>
+                                            {% endif %}
+                                        </div>
+                                    {% else %}
+                                        <span class="badge bg-secondary-subtle text-secondary">{{ stat.attribues }}</span>
+                                    {% endif %}
+                                </td>
+                                <td class="text-end">
+                                    {% if stat.prochain_dossard %}
+                                        <button type="button"
+                                                class="btn btn-sm btn-outline-primary font-monospace js-pick-dossard"
+                                                data-dossard="{{ stat.prochain_dossard }}"
+                                                title="Utiliser le dossard #{{ stat.prochain_dossard }}">
+                                            #{{ stat.prochain_dossard }}
+                                        </button>
+                                    {% else %}
+                                        <span class="text-muted fs-12">—</span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                        {% else %}
+                            <tr>
+                                <td colspan="4" class="text-center py-3 text-muted fs-13">
+                                    Aucune course configurée pour cet événement.
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm">
+        <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <div>
+                <h5 class="card-title mb-0">
+                    <i class="ri-team-line text-primary me-1"></i>Participants enregistrés
+                </h5>
+                <p class="text-muted mb-0 fs-12">Filtrer par nom ou dossard pour éditer en 1 clic.</p>
+            </div>
+            <input type="text"
+                   id="filtreParticipantsRapides"
+                   class="form-control form-control-sm"
+                   style="max-width: 190px;"
+                   placeholder="Nom ou dossard…">
+        </div>
+        <div class="card-body p-0">
+            <div class="table-responsive" style="max-height: 360px; overflow-y: auto;">
+                <table class="table table-sm table-hover align-middle mb-0" id="tableParticipantsRapides">
+                    <thead class="table-light sticky-top">
+                        <tr class="fs-11 text-muted text-uppercase">
+                            <th>Dossard</th>
+                            <th>Coureur / Équipe</th>
+                            <th>Course</th>
+                            <th class="text-end">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for p in contexte.participants_rapides %}
+                            <tr data-search="{{ (p.dossard ~ ' ' ~ p.nom_prenom ~ ' ' ~ p.club ~ ' ' ~ p.distance)|lower }}">
+                                <td class="font-monospace fw-semibold">#{{ p.dossard }}</td>
+                                <td>
+                                    <div class="fs-13 fw-medium">{{ p.nom_prenom }}</div>
+                                    <small class="text-muted fs-11">
+                                        {{ p.categorie ?: '—' }}{% if p.club %} • {{ p.club }}{% endif %}
+                                    </small>
+                                </td>
+                                <td class="fs-12">{{ p.distance ?: '—' }}</td>
+                                <td class="text-end">
+                                    <a href="{{ path(route_cible, {'dossard': p.dossard}) }}"
+                                       class="btn btn-sm btn-light"
+                                       title="Modifier ce dossard">
+                                        <i class="ri-edit-line"></i>
+                                    </a>
+                                </td>
+                            </tr>
+                        {% else %}
+                            <tr>
+                                <td colspan="4" class="text-center py-4 text-muted fs-13">
+                                    Aucun participant dans <code>{{ evenement.table_run }}</code>.
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
